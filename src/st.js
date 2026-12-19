@@ -16,7 +16,7 @@ export function guard(owner) {
 }
 
 export function settings(c) {
-    return (c.extensionSettings[KEY] ??= { profile: '', input: 100000, output: 12000, auto: true });
+    return (c.extensionSettings[KEY] ??= { profile: '', input: 150000, output: 12000, auto: true });
 }
 export function profiles(c) {
     try {
