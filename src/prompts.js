@@ -1,10 +1,11 @@
 import { expand } from './book.js';
 
+const templateKeys = ['character', 'character-inject', 'gm', 'gm-inject'];
+
 export async function loadTemplates() {
-    const names = ['character', 'character-inject', 'gm', 'gm-inject'];
     return Object.fromEntries(
         await Promise.all(
-            names.map(async (name) => {
+            templateKeys.map(async (name) => {
                 const response = await fetch(new URL('../prompts/' + name + '.txt', import.meta.url), {
                     cache: 'no-cache',
                 });
@@ -13,6 +14,49 @@ export async function loadTemplates() {
             }),
         ),
     );
+}
+
+const macroNames = (text) => new Set([...text.matchAll(/\{\{(\w+)\}\}/g)].map((match) => match[1]));
+
+export function validateTemplate(defaults, key, value) {
+    if (!templateKeys.includes(key) || typeof value !== 'string' || !value.trim())
+        throw Error('Prompt phải có nội dung.');
+    const text = value.trim();
+    const required = macroNames(defaults[key]);
+    const actual = macroNames(text);
+    for (const name of required)
+        if (!actual.has(name)) throw Error('Thiếu biến {{' + name + '}}.');
+    for (const name of actual)
+        if (!required.has(name)) throw Error('Biến không được hỗ trợ: {{' + name + '}}.');
+    if (key.endsWith('-inject')) {
+        const isGM = key === 'gm-inject';
+        const wrapper = isGM ? 'gm_memory' : 'roleplay_memory';
+        const block = text.match(new RegExp('<' + wrapper + '>[\\s\\S]*?</' + wrapper + '>'))?.[0];
+        if (!block) throw Error('Giữ cặp thẻ <' + wrapper + '> và </' + wrapper + '>.');
+        const inside = macroNames(block);
+        const outside = macroNames(text.replace(block, ''));
+        const memory = isGM ? ['npcRoster', 'gmWorld', 'sceneNPCs'] : ['visibleDiary', 'offThePage'];
+        for (const name of memory)
+            if (!inside.has(name) || outside.has(name))
+                throw Error('Đặt {{' + name + '}} trong <' + wrapper + '>.');
+        if (!isGM) {
+            const secret = block.match(/<narrator_context>[\s\S]*?<\/narrator_context>/)?.[0];
+            if (!secret?.includes('{{offThePage}}') || block.replace(secret, '').includes('{{offThePage}}') ||
+                secret.includes('{{visibleDiary}}'))
+                throw Error('Giữ riêng {{offThePage}} trong <narrator_context>.');
+        }
+    }
+    return text;
+}
+
+export function resolveTemplates(defaults, overrides) {
+    return Object.fromEntries(templateKeys.map((key) => {
+        try {
+            return [key, validateTemplate(defaults, key, overrides?.[key])];
+        } catch {
+            return [key, defaults[key]];
+        }
+    }));
 }
 
 // One pass only. A macro in the story must remain plain text.

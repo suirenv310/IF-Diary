@@ -17,7 +17,7 @@ import {
     toReveal,
     valid,
 } from './src/book.js';
-import { inject, loadTemplates, prepareText } from './src/prompts.js';
+import { inject, loadTemplates, prepareText, resolveTemplates, validateTemplate } from './src/prompts.js';
 import {
     caption,
     commit,
@@ -52,13 +52,14 @@ export async function init() {
 
 export class Diary {
     constructor(templates, openAI) {
-        this.templates = templates;
+        this.config = settings(context());
+        this.defaultTemplates = templates;
+        this.templates = resolveTemplates(templates, this.config.promptOverrides);
         this.book = null;
         this.epoch = 0;
         this.sessionDrafts = new Map();
-        this.config = settings(context());
         this.placement = installInjection(
-            templates,
+            this.templates,
             () => this.book,
             openAI,
             (m, e) => this.notify(m, e),
@@ -276,6 +277,18 @@ export class Diary {
         this.config[key] = value;
         context().saveSettingsDebounced();
         if (key !== 'appearance') this.refresh();
+    }
+    setPromptTemplate(key, value) {
+        if (this.busy) throw Error('Chờ thao tác hiện tại kết thúc rồi lưu prompt.');
+        const text = validateTemplate(this.defaultTemplates, key, value);
+        const overrides = { ...this.config.promptOverrides };
+        if (text === this.defaultTemplates[key]) delete overrides[key];
+        else overrides[key] = text;
+        this.config.promptOverrides = overrides;
+        this.templates[key] = text;
+        context().saveSettingsDebounced();
+        this.placement.sync();
+        this.refresh();
     }
     setRange(a, b) {
         this.inputs = [a, b];

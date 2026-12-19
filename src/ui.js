@@ -88,6 +88,7 @@ const template = `
             <div id="anchor"></div>
             <div class="links">
                 <button class="link" id="prompt">Xem prompt</button>
+                <button class="link" id="editPrompt">Sửa prompt</button>
                 <button class="profile-link" id="changeProfile">${icon('settings')}<span id="profileName"></span></button>
             </div>
         </section>
@@ -148,6 +149,7 @@ const template = `
                 <label>Dung lượng sổ<input inputmode="numeric" type="text" id="output" autocomplete="off"></label>
             </div>
             <div class="sub" id="capacity"></div>
+            <button class="link" id="promptSettings">Sửa prompt</button>
         </div>
         <h3>Chat hiện tại</h3>
         <label class="checkbox"><input type="checkbox" id="enabled">Dùng IF Diary trong chat này</label>
@@ -275,6 +277,65 @@ export function mount(app) {
     const desk = modal('IF Diary', 'desk'),
         big = modal('Duyệt sổ', 'wide'),
         inspect = modal('Chi tiết', 'wide inspect');
+    const promptEditor = modal('Sửa prompt', 'wide');
+    function openPromptEditor() {
+        if (promptEditor.open) return;
+        const names = {
+            character: 'Viết sổ nhân vật',
+            gm: 'Viết sổ GM',
+            'character-inject': 'Chèn sổ nhân vật vào chat',
+            'gm-inject': 'Chèn sổ GM vào chat',
+        };
+        const drafts = {};
+        const header = element('div', undefined, 'row');
+        header.append(element('strong', 'Sửa prompt'), button('Đóng', () => promptEditor.close()));
+        const label = element('label', 'Mẫu prompt');
+        const select = element('select');
+        for (const [key, name] of Object.entries(names)) select.append(new Option(name, key));
+        label.append(select);
+        const input = element('textarea');
+        input.setAttribute('aria-label', 'Nội dung prompt');
+        input.spellcheck = false;
+        const feedback = element('div', '', 'sub');
+        feedback.setAttribute('role', 'status');
+        const actions = element('div', undefined, 'row');
+        const load = () => {
+            input.value = drafts[select.value] ?? app.templates[select.value];
+            feedback.textContent = '';
+        };
+        select.onchange = load;
+        input.oninput = () => {
+            drafts[select.value] = input.value;
+            feedback.textContent = '';
+        };
+        actions.append(
+            button('Nạp mặc định', () => {
+                drafts[select.value] = app.defaultTemplates[select.value];
+                load();
+                feedback.textContent = 'Bấm Lưu prompt để áp dụng.';
+            }),
+            button('Lưu prompt', () => {
+                try {
+                    app.setPromptTemplate(select.value, input.value);
+                    delete drafts[select.value];
+                    load();
+                    feedback.textContent = 'Đã lưu prompt.';
+                } catch (e) {
+                    feedback.textContent = e.message;
+                }
+            }, 'primary'),
+        );
+        promptEditor.replaceChildren(
+            header, label,
+            element('p', 'Áp dụng cho mọi chat của tài khoản này. Giữ các biến {{…}}, tiêu đề sổ và thẻ cấu trúc.', 'sub'),
+            input, actions, feedback,
+        );
+        select.value = app.mode === 'gm' ? 'gm' : 'character';
+        load();
+        promptEditor.showModal();
+    }
+    bind('editPrompt', openPromptEditor);
+    bind('promptSettings', openPromptEditor);
     function openDesk() {
         if (desk.open) return;
         desk.append(panel);

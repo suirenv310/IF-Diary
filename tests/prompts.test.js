@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fill, inject, prepareText, readGM, scene, splitDiary, writer } from '../src/prompts.js';
+import { fill, inject, prepareText, readGM, resolveTemplates, scene, splitDiary, validateTemplate, writer } from '../src/prompts.js';
 import { historyIndex, relocate, commit } from '../src/st.js';
 import { makeSource, newBook } from '../src/book.js';
 
@@ -47,6 +47,32 @@ Identity: Bình, inspector.
 Memory: Saw an envelope.
 With P0: Suspects a bribe.
 [/NPC]`;
+
+test('saved prompt overrides feed both writing and injection; other templates keep their defaults', () => {
+    const edited = resolveTemplates(templates, {
+        character: 'Write compact prose.\n' + templates.character,
+        'character-inject': templates['character-inject'] + '\nKeep the dialogue brief.',
+    });
+    const book = newBook('chat', 'character');
+    const source = makeSource(book, c.chat, [0], 'character');
+    assert.match(writer(edited, c, book, source, {}, '', 12000).prompt, /^Write compact prose/);
+    assert.match(inject(edited, c, book), /Keep the dialogue brief/);
+    assert.equal(edited.gm, templates.gm);
+    assert.deepEqual(resolveTemplates(templates), templates);
+});
+
+test('reject invalid custom variables and preserve the empty-book and hidden-memory boundaries', () => {
+    const diaryTemplate = templates['character-inject'];
+    assert.throws(() => validateTemplate(templates, 'character', templates.character.replace('{{content}}', '')), /content/);
+    assert.throws(() => validateTemplate(templates, 'gm', templates.gm + '{{typo}}'), /typo/);
+    assert.throws(() => validateTemplate(templates, 'character-inject',
+        diaryTemplate.replace('{{offThePage}}', '') + '{{offThePage}}'), /roleplay_memory/);
+    assert.throws(() => validateTemplate(templates, 'character-inject',
+        diaryTemplate.replace('{{offThePage}}', '').replace('{{visibleDiary}}', '{{visibleDiary}}{{offThePage}}')),
+        /narrator_context/);
+    assert.throws(() => validateTemplate(templates, 'gm-inject', templates['gm-inject'].replace('</gm_memory>', '')), /gm_memory/);
+    assert.equal(resolveTemplates(templates, { character: 'broken' }).character, templates.character);
+});
 
 test('templates keep token ceiling, proper names and input macros intact', () => {
     for (const mode of ['character', 'gm'])
