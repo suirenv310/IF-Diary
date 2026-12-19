@@ -28,7 +28,7 @@ Anchor events to known dates or Day N and distinguish event time from discovery 
 </sources_and_time>
 
 <book_format>
-Return plain text. Use the exact block markers below on separate lines. Replace the example ID with the actual ID. Start with exactly one GM block, then one block per persistent NPC in stable ID order. Use short sentences. Keep Now in the GM block and Identity in every NPC block. Omit other empty fields. Do not print these instructions.
+The first line must be exactly [GM]. The next line starts with Now: and puts the known current scene on that same line. Use Unknown. if no present scene is established. Close the GM block with [/GM] on its own line before any NPC block. Then return one block per persistent NPC in stable ID order. Keep Identity: in every NPC block, use short sentences and omit other empty fields. Replace the example temporary ID with the actual ID; keep each existing NPC's N ID. No intro, Markdown fences or trailing commentary.
 
 [GM]
 Now: Current main story time, location, participants and relevant physical state.
@@ -37,7 +37,7 @@ Open: Active threads, promises, debts, deadlines and current world state. Identi
 Off the page: Hidden facts, private plans, unresolved identities and parallel activity. Keep intentions distinct from completed events. Identify who has access to which parts when that matters.
 [/GM]
 
-[NPC N001]
+[NPC T001]
 Identity: Name, distinguishing role, voice, baseline traits and current goal if established.
 Aliases: Confirmed alternate names for this identity, separated by commas. Omit if none. The GM alone uses this field to resolve identity. Keep who recognizes each name in Memory.
 Memory: Dated, source-specific observations, reports, beliefs and corrections from this person's perspective. Keep private thoughts with their owner.

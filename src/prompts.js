@@ -120,9 +120,13 @@ export function splitDiary(text) {
 
 export function readGM(input) {
     const text = input.trim().replace(/\r\n?/g, '\n');
+    if (!text.startsWith('[GM]\n'))
+        throw Error('Dòng đầu bản nháp GM phải là [GM]. Xóa lời mở đầu hoặc thêm thẻ còn thiếu.');
     const gm = text.match(/^\[GM\]\n([\s\S]*?)\n\[\/GM\](?=\n|$)/);
-    if (!gm || !/^Now:\s*\S/m.test(gm[1]) || /^\[\/?(?:NPC|GM)\b/m.test(gm[1]))
-        throw Error('Cần một khối [GM] có dòng Now: và kết thúc bằng [/GM].');
+    if (!gm || /^\[\/?(?:NPC|GM)\b/m.test(gm[1]))
+        throw Error('Thiếu dòng [/GM] trước khối NPC hoặc khối GM bị lặp. Kiểm tra xem bản nháp có bị cắt không.');
+    if (!/^Now:[ \t]*\S/m.test(gm[1]))
+        throw Error('Trong khối [GM] cần một dòng Now: có nội dung ngay sau dấu hai chấm.');
     const npcs = new Map();
     let rest = text.slice(gm[0].length).trim();
     while (rest) {
@@ -153,6 +157,11 @@ export function prepareText(text, mode, previous) {
         splitDiary(text);
         return { text, changes: [] };
     }
+    // Some models wrap an otherwise complete plain-text book in one code fence.
+    // Keep the inner block validation and save only the book.
+    text = text.replace(/\r\n?/g, '\n');
+    const fence = text.match(/^(`{3,}|~{3,})(?:[\w+-]+)?[ \t]*\n([\s\S]*?)\n\1$/);
+    if (fence) text = fence[2].trim();
     const gm = readGM(text);
     const old = previous?.mode === 'gm' ? readGM(previous.text).npcs : new Map();
     const changes = [];

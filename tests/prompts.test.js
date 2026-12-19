@@ -127,6 +127,14 @@ test('GM allocates stable IDs and rejects duplicates, missing NPCs and partial b
         assert.throws(() => readGM(invalid));
     assert.throws(() => prepareText(a.text.split('[NPC N002]')[0], 'gm', old));
 });
+test('GM accepts one enclosing fence and distinguishes missing structure from incomplete output', () => {
+    const result = prepareText(gm, 'gm', null);
+    assert.deepEqual(prepareText('```text\r\n' + gm.replace(/\n/g, '\r\n') + '\r\n```', 'gm', null), result);
+    assert.throws(() => readGM('Here is the book.\n' + gm), /Dòng đầu/);
+    assert.throws(() => readGM(gm.replace('[/GM]', '')), /Thiếu dòng/);
+    assert.throws(() => readGM(gm.replace('Now: Day 5 at the pharmacy.', 'Now:')), /Now:/);
+    assert.throws(() => prepareText('```\n' + gm.slice(0, -6) + '\n```', 'gm', null), /NPC/);
+});
 test('include narrator truth, filter individual memories, allow pins and distinguish aliases', () => {
     const text = prepareText(gm, 'gm', null).text;
     const book = { ...newBook('chat', 'gm'), active: { mode: 'gm', text } };
