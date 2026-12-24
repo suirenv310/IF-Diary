@@ -1,12 +1,12 @@
 {
   "name": "if-diary",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "type": "module",
   "description": "Per-chat Character and Game Master continuity books for SillyTavern",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "check": "node --check index.js && node --check src/ui.js && node --check src/drawings.js && node --check src/updates.js && node --check src/st.js && npm test",
+    "check": "node --check index.js && node --check src/ui.js && node --check src/i18n.js && node --check src/drawings.js && node --check src/updates.js && node --check src/st.js && npm test",
     "test:browser": "node tests/browser.cjs"
   },
   "engines": { "node": ">=20" }

@@ -1,4 +1,6 @@
 // Pure state transitions. Neither archived entries nor the host's chat are mutated here.
+import { t } from './i18n.js';
+
 export const KEY = 'ifDiary';
 export const uid = () =>
     globalThis.crypto?.randomUUID?.() ??
@@ -32,8 +34,8 @@ export function selection(chat, entry, start, end) {
     if (![start, end].every(Number.isSafeInteger) || start < 0 || start > end || end >= chat.length) {
         throw Error(
             chat.length
-                ? 'Chọn hai mốc theo thứ tự từ 0 đến ' + (chat.length - 1) + '.'
-                : 'Mở một chat có tin nhắn trước khi viết.',
+                ? t('error.rangeOrder', { last: chat.length - 1 })
+                : t('error.needChat'),
         );
     }
     const seen = new Set(covered(entry));
@@ -81,12 +83,12 @@ export function checkDraft(book, draft, chat) {
         !valid(draft, chat) ||
         (book.active && !valid(book.active, chat))
     ) {
-        throw Error('Chat, tin nguồn hoặc sổ đã đổi. Hãy kiểm tra và viết lại bản nháp.');
+        throw Error(t('error.draftChanged'));
     }
 }
 
 export function makeSource(book, chat, indices, mode) {
-    if (!indices.length) throw Error('Không có tin mới trong khoảng này.');
+    if (!indices.length) throw Error(t('error.noNewMessages'));
     const spans = ranges(indices);
     return {
         owner: book.id,
@@ -123,13 +125,13 @@ export function approve(book, draft, chat, text) {
 
 export function editCurrent(book, id, text, chat) {
     if (!book.active || book.active.id !== id || !valid(book.active, chat))
-        throw Error('Chỉ có thể sửa bản đang dùng còn khớp tin gốc.');
+        throw Error(t('error.editCurrentOnly'));
     return { ...book, active: { ...book.active, text, edited: Date.now() } };
 }
 
 export function restore(book, id, chat) {
     const previous = book.history.find((v) => v.id === id);
-    if (!valid(previous, chat)) throw Error('Bản này không còn khớp với tin gốc của chat.');
+    if (!valid(previous, chat)) throw Error(t('error.versionMismatch'));
     return { ...publish(book, { ...previous, parent: previous.id }), pins: [] };
 }
 
@@ -142,7 +144,7 @@ export function toReveal(book, chat) {
 // future must not reappear when a branch grows to the same message count later.
 export function reconcile(saved, owner, chat) {
     if (!saved) return { book: newBook(owner), changed: false, reveal: owned(chat) };
-    if (saved.schema !== 1) throw Error('Phiên bản dữ liệu chưa được hỗ trợ. Sổ gốc được giữ nguyên.');
+    if (saved.schema !== 1) throw Error(t('error.schema'));
     const branch = saved.owner !== owner;
     if (!branch && (!saved.active || valid(saved.active, chat))) {
         return { book: saved, changed: false, reveal: toReveal(saved, chat) };
@@ -180,7 +182,7 @@ export function reconcile(saved, owner, chat) {
 
 export function budget(input, output, windowSize) {
     if (![input, output].every((x) => Number.isSafeInteger(x) && x > 0))
-        throw Error('Context và dung lượng sổ phải là số nguyên dương.');
+        throw Error(t('error.budgetPositive'));
     return windowSize > 0 ? Math.max(0, Math.min(input, windowSize - output)) : input;
 }
 

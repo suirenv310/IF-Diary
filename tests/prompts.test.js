@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { fill, inject, prepareText, readGM, resolveTemplates, scene, splitDiary, validateTemplate, writer } from '../src/prompts.js';
-import { historyIndex, relocate, commit } from '../src/st.js';
+import { binding, fill, inject, prepareText, readGM, resolveTemplates, scene, splitDiary, validateTemplate, writer } from '../src/prompts.js';
+import { historyIndex, installInjection, relocate, commit } from '../src/st.js';
 import { makeSource, newBook } from '../src/book.js';
 
 const templates = Object.fromEntries(
@@ -130,8 +130,8 @@ test('GM allocates stable IDs and rejects duplicates, missing NPCs and partial b
 test('GM accepts one enclosing fence and distinguishes missing structure from incomplete output', () => {
     const result = prepareText(gm, 'gm', null);
     assert.deepEqual(prepareText('```text\r\n' + gm.replace(/\n/g, '\r\n') + '\r\n```', 'gm', null), result);
-    assert.throws(() => readGM('Here is the book.\n' + gm), /Dòng đầu/);
-    assert.throws(() => readGM(gm.replace('[/GM]', '')), /Thiếu dòng/);
+    assert.throws(() => readGM('Here is the book.\n' + gm), /first line/);
+    assert.throws(() => readGM(gm.replace('[/GM]', '')), /Missing/);
     assert.throws(() => readGM(gm.replace('Now: Day 5 at the pharmacy.', 'Now:')), /Now:/);
     assert.throws(() => prepareText('```\n' + gm.slice(0, -6) + '\n```', 'gm', null), /NPC/);
 });
@@ -197,5 +197,169 @@ test('failed save readback leaves old book and message visibility intact', async
         globalThis.fetch = original;
         delete globalThis.document;
         delete globalThis.SillyTavern;
+    }
+});
+
+test('prepareText keeps ordinary T<digits> prose intact while rewriting allocated temp NPC IDs', () => {
+    const gmWithProse = `[GM]
+Now: Terminal T1 and T800 patrol the depot.
+Chronicle: T001 inspected a T34 tank at T2 gate.
+[/GM]
+
+[NPC T001]
+Identity: Dr. Elena Vance, physician.
+Memory: Treated a pilot from squad T800 near T1.
+[/NPC]`;
+    const prepared = prepareText(gmWithProse, 'gm', null);
+    assert.match(prepared.text, /\[NPC N001\]/);
+    assert.match(prepared.text, /Chronicle: N001 inspected a T34 tank at T2 gate\./);
+    assert.match(prepared.text, /Terminal T1 and T800 patrol the depot\./);
+    assert.match(prepared.text, /squad T800 near T1\./);
+    const parsed = readGM(prepared.text);
+    assert.equal(parsed.npcs.get('N001').name, 'Dr. Elena Vance');
+    assert.equal(parsed.npcs.get('N001').role, 'physician');
+});
+
+test('readGM preserves initials/honorifics with periods and splitDiary allows prose starting with Off the page', () => {
+    const gmInitials = `[GM]
+Now: Harbor.
+[/GM]
+
+[NPC N001]
+Identity: J. R. Reed, harbor captain. Speaks rarely.
+Memory: Logged the arrival.
+[/NPC]`;
+    const parsed = readGM(gmInitials);
+    assert.equal(parsed.npcs.get('N001').name, 'J. R. Reed');
+    assert.equal(parsed.npcs.get('N001').role, 'harbor captain');
+
+    const proseDiary = plain.replace('I read the note.', 'I read the note.\nOff the page, the rain kept falling.');
+    assert.equal(splitDiary(proseDiary).offThePage, '');
+    assert.throws(() => splitDiary(plain + '\n## Off the page\nSecret'));
+    assert.throws(() => splitDiary(plain + '\nOff the page\nSecret'));
+});
+
+test('binding aligns with characterName in group chats using String(groupId)', () => {
+    const groupCtx = {
+        name1: 'Linh',
+        name2: 'StaleChar',
+        groupId: 42,
+        groups: [{ id: '42', name: 'Harbor Crew' }],
+    };
+    assert.deepEqual(binding(groupCtx), { char: 'Harbor Crew', user: 'Linh' });
+});
+
+test('historyIndex + relocate place diary cleanly before chatHistory when system prompts are squashed', () => {
+    const pm = {
+        getCollection: () => [
+            { role: 'system', content: 'Sys 1' },
+            { role: 'system', content: 'Sys 2' },
+            { role: 'system', content: 'Sys 3' },
+            { identifier: 'chatHistory' },
+        ],
+    };
+    const squashedChat = [
+        { role: 'system', content: 'Sys 1\nSys 2\nSys 3\n<id>reserved</id>' },
+        { role: 'user', content: 'First turn' },
+        { role: 'assistant', content: 'Second turn' },
+    ];
+    const idx = historyIndex(pm, squashedChat);
+    assert.equal(idx, 1);
+    assert.equal(relocate(squashedChat, idx, '<id>', '</id>', 'Diary'), true);
+    assert.deepEqual(
+        squashedChat.map((m) => m.content),
+        ['Sys 1\nSys 2\nSys 3', 'Diary', 'First turn', 'Second turn'],
+    );
+});
+
+test('installInjection handles GENERATE_BEFORE/AFTER_COMBINE_PROMPTS with CRLF and empty pendingText', () => {
+    const listeners = new Map();
+    const notices = [];
+    let promptText = '';
+    const book = { ...newBook('chat-1', 'character'), enabled: true, active: { mode: 'character', text: plain } };
+    const ctx = {
+        chatId: 'chat-1',
+        mainApi: 'textgenerationwebui',
+        name1: 'Linh',
+        name2: 'An',
+        chatMetadata: { integrity: 'chat-1' },
+        characters: [{ avatar: 'a.png' }],
+        characterId: 0,
+        chat: [{ name: 'Linh', mes: 'Hello', is_system: true, extra: { ifDiary: { hidden: true } } }],
+        eventTypes: {
+            CHAT_COMPLETION_PROMPT_READY: 'ccpr',
+            GENERATE_BEFORE_COMBINE_PROMPTS: 'gbcp',
+            GENERATE_AFTER_COMBINE_PROMPTS: 'gacp',
+            GENERATION_STARTED: 'gs',
+            GENERATION_ENDED: 'ge',
+            GENERATION_STOPPED: 'gst',
+        },
+        eventSource: {
+            on(ev, fn) {
+                listeners.set(ev, fn);
+            },
+        },
+        setExtensionPrompt(_key, value) {
+            promptText = value;
+        },
+    };
+    const prevST = globalThis.SillyTavern;
+    try {
+        globalThis.SillyTavern = { getContext: () => ctx };
+        const placement = installInjection(templates, () => book, {}, (msg, err) => notices.push([msg, err]));
+        placement.sync();
+        assert.match(promptText, /<if-diary-/);
+
+        // CRLF normalization succeeds and inserts diary immediately before pendingText
+        listeners.get('gbcp')({ finalMesSend: [{ extensionPrompts: [''], message: 'Linh: Hi\r\nAn: Hey' }] });
+        const payload = { prompt: 'System\r\n' + promptText + '\r\nLinh: Hi\r\nAn: Hey', dryRun: false };
+        listeners.get('gacp')(payload);
+        assert.ok(payload.prompt.includes('I read the note.\n') || payload.prompt.includes('I read the note.'));
+        assert.ok(payload.prompt.indexOf('I read the note.') < payload.prompt.indexOf('Linh: Hi'));
+        assert.equal(notices.length, 0);
+
+        // Empty pendingText fails and notifies
+        listeners.get('gbcp')({ finalMesSend: [] });
+        const badPayload = { prompt: 'System\n' + promptText + '\nLinh: Hi', dryRun: false };
+        listeners.get('gacp')(badPayload);
+        assert.equal(notices.length, 1);
+    } finally {
+        if (prevST === undefined) delete globalThis.SillyTavern;
+        else globalThis.SillyTavern = prevST;
+    }
+});
+
+test('placement is busy only while SillyTavern locks the composer', () => {
+    const listeners = new Map();
+    const ctx = {
+        eventTypes: { GENERATION_STARTED: 'gs' },
+        eventSource: { on: (ev, fn) => listeners.set(ev, fn) },
+        setExtensionPrompt() {},
+    };
+    const prevST = globalThis.SillyTavern,
+        prevDocument = globalThis.document;
+    try {
+        globalThis.SillyTavern = { getContext: () => ctx };
+        globalThis.document = { body: { dataset: {} } };
+        const placement = installInjection(templates, () => null, {}, () => {});
+
+        // A slash command such as /hide emits GENERATION_STARTED and never GENERATION_ENDED.
+        listeners.get('gs')('normal', {}, false);
+        assert.equal(placement.busy, false);
+
+        document.body.dataset.generating = 'true';
+        assert.equal(placement.busy, true);
+        delete document.body.dataset.generating;
+        assert.equal(placement.busy, false);
+
+        ctx.streamingProcessor = { isFinished: false };
+        assert.equal(placement.busy, true);
+        ctx.streamingProcessor.isFinished = true;
+        assert.equal(placement.busy, false);
+    } finally {
+        if (prevST === undefined) delete globalThis.SillyTavern;
+        else globalThis.SillyTavern = prevST;
+        if (prevDocument === undefined) delete globalThis.document;
+        else globalThis.document = prevDocument;
     }
 });

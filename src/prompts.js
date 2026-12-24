@@ -1,4 +1,5 @@
 import { expand } from './book.js';
+import { t } from './i18n.js';
 
 const templateKeys = ['character', 'character-inject', 'gm', 'gm-inject'];
 
@@ -9,7 +10,7 @@ export async function loadTemplates() {
                 const response = await fetch(new URL('../prompts/' + name + '.txt', import.meta.url), {
                     cache: 'no-cache',
                 });
-                if (!response.ok) throw Error('Không tải được mẫu ' + name);
+                if (!response.ok) throw Error(t('error.loadTemplate', { name }));
                 return [name, (await response.text()).trim()];
             }),
         ),
@@ -20,30 +21,30 @@ const macroNames = (text) => new Set([...text.matchAll(/\{\{(\w+)\}\}/g)].map((m
 
 export function validateTemplate(defaults, key, value) {
     if (!templateKeys.includes(key) || typeof value !== 'string' || !value.trim())
-        throw Error('Prompt phải có nội dung.');
+        throw Error(t('error.promptEmpty'));
     const text = value.trim();
     const required = macroNames(defaults[key]);
     const actual = macroNames(text);
     for (const name of required)
-        if (!actual.has(name)) throw Error('Thiếu biến {{' + name + '}}.');
+        if (!actual.has(name)) throw Error(t('error.promptMissingMacro', { macro: '{{' + name + '}}' }));
     for (const name of actual)
-        if (!required.has(name)) throw Error('Biến không được hỗ trợ: {{' + name + '}}.');
+        if (!required.has(name)) throw Error(t('error.promptUnknownMacro', { macro: '{{' + name + '}}' }));
     if (key.endsWith('-inject')) {
         const isGM = key === 'gm-inject';
         const wrapper = isGM ? 'gm_memory' : 'roleplay_memory';
         const block = text.match(new RegExp('<' + wrapper + '>[\\s\\S]*?</' + wrapper + '>'))?.[0];
-        if (!block) throw Error('Giữ cặp thẻ <' + wrapper + '> và </' + wrapper + '>.');
+        if (!block) throw Error(t('error.promptTags', { tag: wrapper }));
         const inside = macroNames(block);
         const outside = macroNames(text.replace(block, ''));
         const memory = isGM ? ['npcRoster', 'gmWorld', 'sceneNPCs'] : ['visibleDiary', 'offThePage'];
         for (const name of memory)
             if (!inside.has(name) || outside.has(name))
-                throw Error('Đặt {{' + name + '}} trong <' + wrapper + '>.');
+                throw Error(t('error.promptMacroInside', { macro: '{{' + name + '}}', tag: wrapper }));
         if (!isGM) {
             const secret = block.match(/<narrator_context>[\s\S]*?<\/narrator_context>/)?.[0];
             if (!secret?.includes('{{offThePage}}') || block.replace(secret, '').includes('{{offThePage}}') ||
                 secret.includes('{{visibleDiary}}'))
-                throw Error('Giữ riêng {{offThePage}} trong <narrator_context>.');
+                throw Error(t('error.promptOffPage'));
         }
     }
     return text;
@@ -62,7 +63,7 @@ export function resolveTemplates(defaults, overrides) {
 // One pass only. A macro in the story must remain plain text.
 export const fill = (template, values) =>
     template.replace(/\{\{(\w+)\}\}/g, (_, key) => {
-        if (!Object.hasOwn(values, key)) throw Error('Chưa có dữ liệu cho ' + key);
+        if (!Object.hasOwn(values, key)) throw Error(t('error.missingValue', { key }));
         return String(values[key] ?? '');
     });
 
@@ -80,16 +81,23 @@ export function splitDiary(text) {
     let prev = -1;
     const positions = headings.map((heading, k) => {
         const index = lines.findIndex((x) => x.trim() === heading + ':');
-        if (index < 0 && [0, 1, 4].includes(k)) throw Error('Sổ thiếu dòng tiêu đề “' + heading + ':”.');
+        if (index < 0 && [0, 1, 4].includes(k))
+            throw Error(t('error.missingHeading', { heading }));
         if (index >= 0) {
             if (index <= prev || lines.slice(index + 1).some((x) => x.trim() === heading + ':'))
-                throw Error('Tiêu đề sổ bị lặp hoặc sai thứ tự.');
+                throw Error(t('error.headingOrder'));
             prev = index;
         }
         return index;
     });
-    if (lines.some((l) => /^[#*\s-]*off\s+the\s+page\b/i.test(l) && l.trim() !== 'Off the page:')) {
-        throw Error('Đặt “Off the page:” trên một dòng riêng ở cuối sổ.');
+    if (
+        lines.some((l) => {
+            const trimmed = l.trim();
+            if (trimmed === 'Off the page:') return false;
+            return /^(?:[#*-]+\s*off\s+the\s+page\b|off\s+the\s+page\s*(?::|$))/i.test(trimmed);
+        })
+    ) {
+        throw Error(t('error.offThePageLine'));
     }
     const secret = positions[5];
     const stop = secret < 0 ? lines.length : secret;
@@ -102,7 +110,7 @@ export function splitDiary(text) {
                 .join('')
                 .trim()
         )
-            throw Error('Thiếu nội dung phần ' + headings[k] + '.');
+            throw Error(t('error.emptySection', { heading: headings[k] }));
     }
     const obligations = lines.slice(positions[4] + 1, stop).join('\n');
     if (
@@ -110,7 +118,7 @@ export function splitDiary(text) {
             new RegExp('^' + l + ':\\s*\\S', 'm').test(obligations),
         )
     ) {
-        throw Error('Kiểm tra ba dòng Promised, Must do và Want to do ở cuối sổ.');
+        throw Error(t('error.obligations'));
     }
     return {
         visibleDiary: lines.slice(0, stop).join('\n').trim(),
@@ -121,29 +129,38 @@ export function splitDiary(text) {
 export function readGM(input) {
     const text = input.trim().replace(/\r\n?/g, '\n');
     if (!text.startsWith('[GM]\n'))
-        throw Error('Dòng đầu bản nháp GM phải là [GM]. Xóa lời mở đầu hoặc thêm thẻ còn thiếu.');
+        throw Error(t('error.gmFirstLine'));
     const gm = text.match(/^\[GM\]\n([\s\S]*?)\n\[\/GM\](?=\n|$)/);
     if (!gm || /^\[\/?(?:NPC|GM)\b/m.test(gm[1]))
-        throw Error('Thiếu dòng [/GM] trước khối NPC hoặc khối GM bị lặp. Kiểm tra xem bản nháp có bị cắt không.');
+        throw Error(t('error.gmClosingLine'));
     if (!/^Now:[ \t]*\S/m.test(gm[1]))
-        throw Error('Trong khối [GM] cần một dòng Now: có nội dung ngay sau dấu hai chấm.');
+        throw Error(t('error.gmNowLine'));
     const npcs = new Map();
     let rest = text.slice(gm[0].length).trim();
     while (rest) {
         const match = rest.match(/^\[NPC ([NT]\d+)\]\n([\s\S]*?)\n\[\/NPC\](?=\n|$)/);
         if (!match || /^\[\/?(?:NPC|GM)\b/m.test(match[2]))
-            throw Error('Kiểm tra các cặp [NPC N001] và [/NPC]. Sổ có thể bị cắt.');
+            throw Error(t('error.npcPairs'));
         const [, id, body] = match;
-        if (npcs.has(id)) throw Error('Trùng mã ' + id + ' trong sổ.');
+        if (npcs.has(id)) throw Error(t('error.duplicateId', { id }));
         const identity = body.match(/^Identity:[ \t]*(.+)$/m)?.[1]?.trim();
         if (!identity || (body.match(/^Identity:/gm) || []).length !== 1)
-            throw Error(id + ' cần đúng một dòng Identity.');
-        const name = identity.split(/[,|.(]/)[0].trim();
+            throw Error(t('error.identityLine', { id }));
+        const head = identity.split(/[,|(]/)[0].trim();
+        const name = head
+            .replace(
+                /(?<!\b(?:[Dd]r|[Mm]rs?|[Mm][sx]|[Pp]rof|[Ss][tr]|[Jj]r|[Rr]ev|[Gg]en|[Cc]ol|[Cc]apt|[Ll]t|[Ss]gt|[A-Z]))\.\s+[\s\S]*$/,
+                '',
+            )
+            .replace(/\.$/, '')
+            .trim();
         const aliases = (body.match(/^Aliases:[ \t]*(.+)$/m)?.[1] ?? '')
             .split(',')
             .map((s) => s.trim())
             .filter(Boolean);
-        const role = identity.split(/[.!?]/)[0].split(/[,|]/)[1]?.trim() || '';
+        const afterHead = identity.slice(identity.indexOf(head) + head.length);
+        const roleMatch = afterHead.match(/^\s*[,|]\s*([^,|!?]+?)(?:\.(?:\s|$)|[!?]|$)/);
+        const role = roleMatch ? roleMatch[1].trim() : '';
         npcs.set(id, { id, body, block: match[0], name, aliases, role });
         rest = rest.slice(match[0].length).trim();
     }
@@ -152,7 +169,7 @@ export function readGM(input) {
 
 export function prepareText(text, mode, previous) {
     text = text.trim();
-    if (!text) throw Error('Sổ đang trống.');
+    if (!text) throw Error(t('error.emptyBook'));
     if (mode !== 'gm') {
         splitDiary(text);
         return { text, changes: [] };
@@ -167,7 +184,7 @@ export function prepareText(text, mode, previous) {
     const changes = [];
     for (const [id, npc] of old) {
         const now = gm.npcs.get(id);
-        if (!now) throw Error('Thiếu hồ sơ ' + id + ' · ' + npc.name + '. Hãy bổ sung trước khi áp dụng.');
+        if (!now) throw Error(t('error.missingProfile', { id, name: npc.name }));
         if (npc.body !== now.body)
             changes.push(id + ' · ' + (npc.name === now.name ? now.name : npc.name + ' → ' + now.name));
     }
@@ -175,15 +192,18 @@ export function prepareText(text, mode, previous) {
     let max = Math.max(0, ...[...old.keys()].map((id) => Number(id.slice(1))));
     for (const [id, npc] of gm.npcs) {
         if (old.has(id)) continue;
-        if (!id.startsWith('T')) throw Error('Dùng mã tạm T001, T002… cho NPC mới. Hãy kiểm tra ' + id + '.');
+        if (!id.startsWith('T')) throw Error(t('error.tempId', { id }));
         const stable = 'N' + String(++max).padStart(3, '0');
         ids.set(id, stable);
         changes.push(id + ' → ' + stable + ' · ' + npc.name);
     }
-    text = text.replace(/\bT\d+\b/g, (id) => {
-        if (!ids.has(id)) throw Error('Chưa có hồ sơ cho mã ' + id + '.');
-        return ids.get(id);
-    });
+    if (ids.size) {
+        text = text.replace(/\[NPC (T\d+)\]/g, (_m, id) => {
+            if (!ids.has(id)) throw Error(t('error.missingId', { id }));
+            return '[NPC ' + ids.get(id) + ']';
+        });
+        text = text.replace(/\b(T\d+)\b/g, (id) => (ids.has(id) ? ids.get(id) : id));
+    }
     readGM(text);
     return { text, changes };
 }
@@ -218,8 +238,9 @@ export function scene(gm, chat, pins = []) {
 }
 
 export function binding(c) {
+    const group = c.groupId && c.groups?.find((g) => String(g.id) === String(c.groupId));
     return {
-        char: c.name2 || c.groups?.find((g) => g.id === c.groupId)?.name || 'GM',
+        char: group?.name || c.name2 || 'GM',
         user: c.name1 || 'User',
     };
 }

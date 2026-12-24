@@ -2,8 +2,9 @@ import { describe, ranges, diffLines, covered, valid, restore, toReveal } from '
 import { prepareText, readGM, scene } from './prompts.js';
 import { mountUpdates } from './updates.js';
 import { avatar, icon, kofi, discord, pencil, plate, quill, ribbon, underline, wave } from './drawings.js';
+import { getLanguage, getLocale, t } from './i18n.js';
 
-const fmt = (n) => Number(n).toLocaleString('vi-VN');
+const fmt = (n) => Number(n).toLocaleString(getLocale());
 const spanText = (indices) => describe(ranges(indices));
 const label = (v) => 'v' + v.number + ' · ' + describe(v.ranges);
 const element = (type, text, cls = '') => {
@@ -26,29 +27,24 @@ function surface(host) {
     root.append(style);
     return root;
 }
-const pages = {
-    write: ['Viết sổ', 'IF Diary'],
-    journal: ['Sổ tay', 'Sổ tay'],
-    archive: ['Lịch sử', 'Lịch sử'],
-    settings: ['Cài đặt', 'Cài đặt'],
-};
-const template = `
+const pageIds = ['write', 'journal', 'archive', 'settings'];
+const template = () => `
 <header>
     ${avatar}
-    <div class="grow"><div class="caps" id="imprint">Imaginary Friend</div><h2 id="heading">IF Diary</h2></div>
-    <button class="key" id="pop" title="Mở cửa sổ riêng" aria-label="Mở cửa sổ riêng">${icon('expand')}</button>
-    <button class="key" id="closeDesk" title="Đóng" aria-label="Đóng" hidden>${icon('close')}</button>
+    <div class="grow"><div class="caps" id="imprint">${t('app.imprint')}</div><h2 id="heading">IF Diary</h2></div>
+    <button class="key" id="pop" title="${t('header.pop')}" aria-label="${t('header.pop')}" data-i18n-title="header.pop" data-i18n-aria="header.pop">${icon('expand')}</button>
+    <button class="key" id="closeDesk" title="${t('header.close')}" aria-label="${t('header.close')}" data-i18n-title="header.close" data-i18n-aria="header.close" hidden>${icon('close')}</button>
 </header>
 <main id="scroll">
     <div id="status" class="notice" role="status" hidden></div>
-    <div id="empty" class="note" hidden>${pencil}<div class="caps">Trang đầu tiên</div>
-        <p>Mở một cuộc trò chuyện để bắt đầu viết sổ.</p>${underline(8)}
+    <div id="empty" class="note" hidden>${pencil}<div class="caps" data-i18n="empty.title">${t('empty.title')}</div>
+        <p data-i18n="empty.body">${t('empty.body')}</p>${underline(8)}
     </div>
-    <button id="retryOpen" class="primary" hidden>Thử nạp lại sổ</button>
+    <button id="retryOpen" class="primary" hidden data-i18n="empty.retry">${t('empty.retry')}</button>
     <div id="work">
-        <section id="write" aria-label="Viết sổ">
+        <section id="write" aria-label="${t('write.aria')}" data-i18n-aria="write.aria">
             <div id="compose">
-                <button id="hero" class="sticker" title="Mở sổ tay">
+                <button id="hero" class="sticker" title="${t('write.hero')}">
                     <span id="cover"></span>
                     <span class="hero-info">
                         <span class="caps" id="live"></span>
@@ -62,37 +58,37 @@ const template = `
                     ${ribbon}
                 </button>
                 <div class="pen-heading">
-                    <h3 id="writeTitle">Viết nhật ký</h3>
-                    <div class="modes" role="group" aria-label="Chế độ viết">
-                        <button id="character" title="Nhật ký ngôi thứ nhất">Character${underline(8)}</button>
-                        <button id="gm" title="Biên niên sử và hồ sơ NPC">Game Master${underline(10)}</button>
+                    <h3 id="writeTitle">${t('write.title.character')}</h3>
+                    <div class="modes" role="group" aria-label="${t('write.modes.aria')}" data-i18n-aria="write.modes.aria">
+                        <button id="character" title="${t('write.character.title')}" data-i18n-title="write.character.title">Character${underline(8)}</button>
+                        <button id="gm" title="${t('write.gm.title')}" data-i18n-title="write.gm.title">Game Master${underline(10)}</button>
                     </div>
                     ${quill}
                 </div>
-                <div class="range-heading row"><strong>Khoảng tin</strong><span class="caps" id="total"></span></div>
+                <div class="range-heading row"><strong data-i18n="write.range">${t('write.range')}</strong><span class="caps" id="total"></span></div>
                 <div class="grid pair">
-                    <label>Từ tin<input type="number" min="0" inputmode="numeric" id="from" placeholder="…"></label>
-                    <label>Đến tin<input type="number" min="0" inputmode="numeric" id="to" placeholder="…"></label>
+                    <label><span data-i18n="write.from">${t('write.from')}</span><input type="number" min="0" inputmode="numeric" id="from" placeholder="…"></label>
+                    <label><span data-i18n="write.to">${t('write.to')}</span><input type="number" min="0" inputmode="numeric" id="to" placeholder="…"></label>
                 </div>
                 <div class="row" id="meter"><strong id="count"></strong><span id="portion" class="sub"></span></div>
                 <div class="track" id="bar" aria-hidden="true"></div>
-                <div class="row sub"><span>Tổng đầu vào</span><span id="tokens"></span></div>
+                <div class="row sub"><span data-i18n="write.totalInput">${t('write.totalInput')}</span><span id="tokens"></span></div>
                 <div class="sub" id="overlap" hidden></div>
             </div>
-            <div class="row" id="autoRow"><label class="checkbox"><input id="auto" type="checkbox">Ẩn tin sau khi áp dụng</label><span id="hide" class="sub"></span></div>
+            <div class="row" id="autoRow"><label class="checkbox"><input id="auto" type="checkbox"><span data-i18n="write.auto">${t('write.auto')}</span></label><span id="hide" class="sub"></span></div>
             <div role="alert" id="error" hidden></div>
-            <button id="setup" class="primary" hidden>Chọn API Profile</button>
+            <button id="setup" class="primary" hidden data-i18n="write.setup">${t('write.setup')}</button>
             <button id="select" class="primary"></button>
-            <button id="go" class="primary" hidden>Viết bản nháp</button>
-            <button id="stop" class="danger full" hidden>Dừng viết</button>
+            <button id="go" class="primary" hidden data-i18n="write.draft">${t('write.draft')}</button>
+            <button id="stop" class="danger full" hidden data-i18n="write.stop">${t('write.stop')}</button>
             <div id="anchor"></div>
             <div class="links">
-                <button class="link" id="prompt">Xem prompt</button>
-                <button class="link" id="editPrompt">Sửa prompt</button>
+                <button class="link" id="prompt" data-i18n="write.prompt">${t('write.prompt')}</button>
+                <button class="link" id="editPrompt" data-i18n="prompt.edit">${t('prompt.edit')}</button>
                 <button class="profile-link" id="changeProfile">${icon('settings')}<span id="profileName"></span></button>
             </div>
         </section>
-        <section id="journal" aria-label="Sổ tay" hidden>
+        <section id="journal" aria-label="${t('journal.aria')}" data-i18n-aria="journal.aria" hidden>
             <div class="detail">
                 <div id="detailCover"></div>
                 <div class="grow">
@@ -102,86 +98,89 @@ const template = `
                 </div>
             </div>
             <div class="figures">
-                <div><strong id="seen"></strong><span class="caps">Đã ghi</span></div>
-                <div><strong id="unseen"></strong><span class="caps">Chưa ghi</span></div>
-                <div><strong id="numHidden"></strong><span class="caps">Đã ẩn</span></div>
+                <div><strong id="seen"></strong><span class="caps" data-i18n="journal.recorded">${t('journal.recorded')}</span></div>
+                <div><strong id="unseen"></strong><span class="caps" data-i18n="journal.unseen">${t('journal.unseen')}</span></div>
+                <div><strong id="numHidden"></strong><span class="caps" data-i18n="journal.hidden">${t('journal.hidden')}</span></div>
             </div>
-            <div class="book-tools"><button id="clearBook" class="link danger" hidden>${icon('trash')}Xóa sổ</button></div>
+            <div class="book-tools"><button id="clearBook" class="link danger" hidden>${icon('trash')}<span data-i18n="journal.clear">${t('journal.clear')}</span></button></div>
             <details id="people" hidden>
-                <summary>Nhân vật<span id="numPeople" class="aside"></span>${icon('down')}</summary>
-                <div class="body"><p class="sub">Tự chọn theo cảnh và 12 tin gần nhất. Đánh dấu để luôn chèn thêm một hồ sơ trong chat này.</p><div id="npc"></div></div>
+                <summary><span data-i18n="journal.people">${t('journal.people')}</span><span id="numPeople" class="aside"></span>${icon('down')}</summary>
+                <div class="body"><p class="sub" data-i18n="journal.people.hint">${t('journal.people.hint')}</p><div id="npc"></div></div>
             </details>
             <details id="coverage">
-                <summary>Phạm vi đã ghi<span class="aside" id="progress"></span>${icon('down')}</summary>
+                <summary><span data-i18n="journal.coverage">${t('journal.coverage')}</span><span class="aside" id="progress"></span>${icon('down')}</summary>
                 <div class="body">
                     <div id="written"></div><div id="hidden"></div><div id="remain"></div>
-                    <button class="link" id="reveal">Hiện lại tin IF Diary đã ẩn</button>
+                    <button class="link" id="reveal" data-i18n="journal.reveal">${t('journal.reveal')}</button>
                 </div>
             </details>
             <details id="current" open>
-                <summary>Sổ hiện tại<span id="currentName" class="aside"></span>${icon('down')}</summary>
+                <summary><span data-i18n="journal.current">${t('journal.current')}</span><span id="currentName" class="aside"></span>${icon('down')}</summary>
                 <div class="body">
-                    <div class="row" id="reader"><span class="sub" id="bookLabel"></span><button class="link" id="read">Đọc toàn trang</button></div>
+                    <div class="row" id="reader"><span class="sub" id="bookLabel"></span><button class="link" id="read" data-i18n="journal.read">${t('journal.read')}</button></div>
                     <div id="currentText" class="page"></div>
-                    <div id="blankBook" class="note" hidden>${pencil}<div class="caps">Sổ trống</div><p>Trang đầu tiên vẫn đang chờ bạn.</p>${underline(8)}</div>
-                    <div class="row"><button id="start" class="link">Viết trang đầu</button><button id="edit" class="link">Sửa sổ</button><button id="injection" class="link">Xem phần chèn</button></div>
+                    <div id="blankBook" class="note" hidden>${pencil}<div class="caps" data-i18n="journal.blank.title">${t('journal.blank.title')}</div><p data-i18n="journal.blank.body">${t('journal.blank.body')}</p>${underline(8)}</div>
+                    <div class="row"><button id="start" class="link"></button><button id="edit" class="link" data-i18n="journal.edit">${t('journal.edit')}</button><button id="injection" class="link" data-i18n="journal.injection">${t('journal.injection')}</button></div>
                 </div>
             </details>
         </section>
-        <section id="archive" aria-label="Lịch sử" hidden>
+        <section id="archive" aria-label="${t('archive.aria')}" data-i18n-aria="archive.aria" hidden>
             <details id="history" open>
-                <summary>Lịch sử phiên bản<span class="aside" id="numVersions"></span>${icon('down')}</summary>
+                <summary><span data-i18n="archive.versions">${t('archive.versions')}</span><span class="aside" id="numVersions"></span>${icon('down')}</summary>
                 <div class="body" id="versions"></div>
             </details>
             <details id="diff">
-                <summary>So sánh thay đổi<span id="diffCount" class="aside"></span>${icon('down')}</summary>
-                <div class="body"><div class="grid pair"><label>Bản trước<select id="left"></select></label><label>So với<select id="right"></select></label></div><div class="page" id="comparison"></div></div>
+                <summary><span data-i18n="archive.diff">${t('archive.diff')}</span><span id="diffCount" class="aside"></span>${icon('down')}</summary>
+                <div class="body"><div class="grid pair"><label><span data-i18n="archive.left">${t('archive.left')}</span><select id="left"></select></label><label><span data-i18n="archive.right">${t('archive.right')}</span><select id="right"></select></label></div><div class="page" id="comparison"></div></div>
             </details>
         </section>
         <button id="retry" class="link" hidden></button>
     </div>
-    <section id="settings" aria-label="Cài đặt" hidden>
+    <section id="settings" aria-label="${t('settings.aria')}" data-i18n-aria="settings.aria" hidden>
         <div id="defaults">
-            <div class="pen-heading"><h3>Viết sổ</h3><p class="sub">Mặc định cho mọi chat</p>${quill}</div>
+            <div class="pen-heading"><h3 data-i18n="settings.write">${t('settings.write')}</h3><p class="sub" data-i18n="settings.write.sub">${t('settings.write.sub')}</p>${quill}</div>
             <div class="grid config">
-                <label>API Profile<select id="profile"></select></label>
-                <label>Context<input inputmode="numeric" type="text" id="input" autocomplete="off"></label>
-                <label>Dung lượng sổ<input inputmode="numeric" type="text" id="output" autocomplete="off"></label>
+                <label><span data-i18n="settings.profile">${t('settings.profile')}</span><select id="profile"></select></label>
+                <label><span data-i18n="settings.context">${t('settings.context')}</span><input inputmode="numeric" type="text" id="input" autocomplete="off"></label>
+                <label><span data-i18n="settings.size">${t('settings.size')}</span><input inputmode="numeric" type="text" id="output" autocomplete="off"></label>
             </div>
             <div class="sub" id="capacity"></div>
-            <button class="link" id="promptSettings">Sửa prompt</button>
+            <button class="link" id="promptSettings" data-i18n="prompt.edit">${t('prompt.edit')}</button>
         </div>
-        <h3>Chat hiện tại</h3>
-        <label class="checkbox"><input type="checkbox" id="enabled">Dùng IF Diary trong chat này</label>
-        <p class="sub">Khi tắt, IF Diary ngừng chèn sổ và hiện lại các tin mà sổ đã ẩn.</p>
-        <h3>Giao diện</h3>
-        <label>Giấy và mực<select id="appearance">
-            <option value="light">Sáng</option><option value="dark">Tối</option><option value="auto">Theo SillyTavern</option>
+        <h3 data-i18n="settings.chat">${t('settings.chat')}</h3>
+        <label class="checkbox"><input type="checkbox" id="enabled"><span data-i18n="settings.enabled">${t('settings.enabled')}</span></label>
+        <p class="sub" data-i18n="settings.enabled.hint">${t('settings.enabled.hint')}</p>
+        <h3 data-i18n="settings.appearance">${t('settings.appearance')}</h3>
+        <label><span data-i18n="settings.paper">${t('settings.paper')}</span><select id="appearance">
+            <option value="light" data-i18n="settings.light">${t('settings.light')}</option><option value="dark" data-i18n="settings.dark">${t('settings.dark')}</option><option value="auto" data-i18n="settings.auto">${t('settings.auto')}</option>
         </select></label>
-        <button class="primary" id="done">Quay lại viết sổ</button>
+        <label><span data-i18n="settings.language">${t('settings.language')}</span><select id="language">
+            <option value="en">English</option><option value="vi">Tiếng Việt</option>
+        </select></label>
+        <button class="primary" id="done" data-i18n="settings.done">${t('settings.done')}</button>
     </section>
     <footer class="signature">
         <span>venoverse${underline(7)}</span>
         <a id="kofi" href="https://ko-fi.com/holimo" target="_blank" rel="noopener noreferrer" aria-label="Ko-fi" title="Ko-fi">${kofi}</a>
-        <a id="discord" href="https://discord.com/users/1148686772281278585" target="_blank" rel="noopener noreferrer" aria-label="Liên hệ venoverse trên Discord" title="Discord · 1148686772281278585">${discord}</a>
+        <a id="discord" href="https://discord.com/users/1148686772281278585" target="_blank" rel="noopener noreferrer" aria-label="${t('signature.discord')}" data-i18n-aria="signature.discord" title="Discord · 1148686772281278585">${discord}</a>
     </footer>
 </main>
 <nav aria-label="IF Diary">${wave}
-    ${Object.entries(pages)
+    ${pageIds
         .map(
-            ([id, [name]]) => `<button id="nav-${id}" aria-controls="${id}">
-        ${icon(id)}<span>${name}</span>${underline(2)}</button>`,
+            (id) => `<button id="nav-${id}" aria-controls="${id}">
+        ${icon(id)}<span data-i18n="nav.${id}">${t('nav.' + id)}</span>${underline(2)}</button>`,
         )
         .join('')}
 </nav>`;
 
-const editorHTML = `<div class="row"><h3 id="title">Bản nháp</h3><button class="link" id="expand">${icon('expand')}<span id="sizeLabel">Mở rộng</span></button></div>
+const editorHTML = () => `<div class="row"><h3 id="title">${t('editor.title')}</h3><button class="link" id="expand">${icon('expand')}<span id="sizeLabel">${t('editor.expand')}</span></button></div>
 <textarea id="body" rows="9" spellcheck="false" aria-labelledby="title"></textarea>
 <div class="row sub"><span id="size"></span><span id="draftRange"></span></div>
 <div class="sub changes" id="changed"></div>
 <div id="validation" role="alert"></div>
-<div class="buttons"><button id="apply" class="primary"><span id="applyText">Áp dụng</span></button>
-<div class="actions"><button id="again" class="link">${icon('redo')}Viết lại</button><button id="remove" class="link danger">Xóa nháp</button></div></div>
+<div class="buttons"><button id="apply" class="primary"><span id="applyText">${t('editor.apply')}</span></button>
+<div class="actions"><button id="again" class="link">${icon('redo')}<span id="againText">${t('editor.rewrite')}</span></button><button id="remove" class="link danger">${t('editor.remove')}</button></div></div>
 <div id="editorStatus" role="status" hidden></div>`;
 
 export function mount(app) {
@@ -224,9 +223,8 @@ export function mount(app) {
     });
     const panel = element('div', undefined, 'panel');
     const editor = element('div', undefined, 'editor');
-    panel.lang = editor.lang = 'vi';
-    panel.innerHTML = template;
-    editor.innerHTML = editorHTML;
+    panel.innerHTML = template();
+    editor.innerHTML = editorHTML();
     dock.append(panel);
     panel.querySelector('#anchor').append(editor);
     const $ = (id) => panel.querySelector('#' + id) || editor.querySelector('#' + id);
@@ -239,20 +237,23 @@ export function mount(app) {
     const bind = (id, fn) => {
         $(id).onclick = fn;
     };
+    let currentPage = 'write',
+        updates;
     function navigate(id) {
-        for (const key of Object.keys(pages)) {
+        currentPage = id;
+        for (const key of pageIds) {
             show(key, key === id);
             const nav = $('nav-' + key);
             if (key === id) nav.setAttribute('aria-current', 'page');
             else nav.removeAttribute('aria-current');
         }
         if (!app.busy && !$('status').classList.contains('bad')) status('');
-        text('heading', pages[id][1]);
-        text('imprint', id === 'write' ? 'Imaginary Friend' : 'IF Diary');
+        text('heading', id === 'write' ? 'IF Diary' : t('nav.' + id));
+        text('imprint', id === 'write' ? t('app.imprint') : 'IF Diary');
         show('empty', id !== 'settings' && !app.book && !app.failed);
         $('scroll').scrollTop = 0;
     }
-    for (const key of Object.keys(pages)) bind('nav-' + key, () => navigate(key));
+    for (const key of pageIds) bind('nav-' + key, () => navigate(key));
     bind('hero', () => navigate('journal'));
     bind('start', () => navigate('write'));
     bind('done', () => navigate('write'));
@@ -266,35 +267,35 @@ export function mount(app) {
         app.configure('appearance', $('appearance').value);
         theme();
     };
-    navigate('write');
+    $('language').onchange = () => app.configure('language', $('language').value);
     function modal(name, cls) {
         const d = element('dialog', undefined, cls);
-        d.lang = 'vi';
+        d.lang = getLanguage();
         d.setAttribute('aria-label', name);
         overlay.append(d);
         return d;
     }
     const desk = modal('IF Diary', 'desk'),
-        big = modal('Duyệt sổ', 'wide'),
-        inspect = modal('Chi tiết', 'wide inspect');
-    const promptEditor = modal('Sửa prompt', 'wide');
+        big = modal(t('modal.review'), 'wide'),
+        inspect = modal(t('modal.detail'), 'wide inspect');
+    const promptEditor = modal(t('prompt.edit'), 'wide');
     function openPromptEditor() {
         if (promptEditor.open) return;
         const names = {
-            character: 'Viết sổ nhân vật',
-            gm: 'Viết sổ GM',
-            'character-inject': 'Chèn sổ nhân vật vào chat',
-            'gm-inject': 'Chèn sổ GM vào chat',
+            character: t('prompt.character'),
+            gm: t('prompt.gm'),
+            'character-inject': t('prompt.characterInject'),
+            'gm-inject': t('prompt.gmInject'),
         };
         const drafts = {};
         const header = element('div', undefined, 'row');
-        header.append(element('strong', 'Sửa prompt'), button('Đóng', () => promptEditor.close()));
-        const label = element('label', 'Mẫu prompt');
+        header.append(element('strong', t('prompt.edit')), button(t('header.close'), () => promptEditor.close()));
+        const label = element('label', t('prompt.template'));
         const select = element('select');
         for (const [key, name] of Object.entries(names)) select.append(new Option(name, key));
         label.append(select);
         const input = element('textarea');
-        input.setAttribute('aria-label', 'Nội dung prompt');
+        input.setAttribute('aria-label', t('prompt.content'));
         input.spellcheck = false;
         const feedback = element('div', '', 'sub');
         feedback.setAttribute('role', 'status');
@@ -309,17 +310,17 @@ export function mount(app) {
             feedback.textContent = '';
         };
         actions.append(
-            button('Nạp mặc định', () => {
+            button(t('prompt.reset'), () => {
                 drafts[select.value] = app.defaultTemplates[select.value];
                 load();
-                feedback.textContent = 'Bấm Lưu prompt để áp dụng.';
+                feedback.textContent = t('prompt.resetHint');
             }),
-            button('Lưu prompt', () => {
+            button(t('prompt.save'), () => {
                 try {
                     app.setPromptTemplate(select.value, input.value);
                     delete drafts[select.value];
                     load();
-                    feedback.textContent = 'Đã lưu prompt.';
+                    feedback.textContent = t('prompt.saved');
                 } catch (e) {
                     feedback.textContent = e.message;
                 }
@@ -327,7 +328,7 @@ export function mount(app) {
         );
         promptEditor.replaceChildren(
             header, label,
-            element('p', 'Áp dụng cho mọi chat của tài khoản này. Giữ các biến {{…}}, tiêu đề sổ và thẻ cấu trúc.', 'sub'),
+            element('p', t('prompt.hint'), 'sub'),
             input, actions, feedback,
         );
         select.value = app.mode === 'gm' ? 'gm' : 'character';
@@ -372,12 +373,12 @@ export function mount(app) {
     function closeEditor() {
         if (big.open) big.close();
         $('anchor').append(editor);
-        text('sizeLabel', 'Mở rộng');
+        text('sizeLabel', t('editor.expand'));
     }
     function openEditor() {
         if (!app.draft || big.open) return;
         big.append(editor);
-        text('sizeLabel', 'Thu gọn');
+        text('sizeLabel', t('editor.collapse'));
         big.showModal();
         $('body').focus({ preventScroll: true });
     }
@@ -388,7 +389,7 @@ export function mount(app) {
         const head = element('div', undefined, 'row');
         head.append(
             element('strong', title),
-            button('Đóng', () => inspect.close()),
+            button(t('preview.close'), () => inspect.close()),
         );
         const pre = element('pre', body);
         inspect.replaceChildren(head, pre);
@@ -408,7 +409,27 @@ export function mount(app) {
         else head.querySelector('button').focus();
         inspect.scrollTop = 0;
     }
-    mountUpdates(shell.querySelector('#ifd-update'), preview);
+    function applyStatic() {
+        const lang = getLanguage();
+        panel.lang = editor.lang = lang;
+        desk.lang = big.lang = inspect.lang = promptEditor.lang = lang;
+        big.setAttribute('aria-label', t('modal.review'));
+        inspect.setAttribute('aria-label', t('modal.detail'));
+        promptEditor.setAttribute('aria-label', t('prompt.edit'));
+        for (const root of [panel, editor]) {
+            for (const el of root.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+            for (const el of root.querySelectorAll('[data-i18n-title]'))
+                el.title = t(el.dataset.i18nTitle);
+            for (const el of root.querySelectorAll('[data-i18n-aria]'))
+                el.setAttribute('aria-label', t(el.dataset.i18nAria));
+        }
+        $('heading').textContent = currentPage === 'write' ? 'IF Diary' : t('nav.' + currentPage);
+        $('imprint').textContent = currentPage === 'write' ? t('app.imprint') : 'IF Diary';
+        updates?.refresh();
+    }
+    updates = mountUpdates(shell.querySelector('#ifd-update'), preview);
+    applyStatic();
+    navigate('write');
     bind('expand', () => (big.open ? closeEditor() : openEditor()));
     bind('select', () => {
         app.confirmed = true;
@@ -420,9 +441,7 @@ export function mount(app) {
     bind('stop', () => app.request?.abort());
     bind('apply', () => app.apply());
     bind('remove', () =>
-        preview('Bỏ chỉnh sửa?', 'Bản đang dùng và tin gốc sẽ được giữ nguyên.', 'Bỏ bản nháp', () =>
-            app.discard(),
-        ),
+        preview(t('discard.title'), t('discard.body'), t('discard.yes'), () => app.discard()),
     );
     bind('edit', () => {
         navigate('write');
@@ -436,33 +455,31 @@ export function mount(app) {
         const book = app.book;
         const versions = book.history.length + Number(!!book.active);
         const lost = [
-            versions && versions + ' phiên bản',
-            app.draft && 'bản nháp',
-            book.pins.length && 'các ghim NPC',
+            versions && t('clear.versions', { n: versions }),
+            app.draft && t('clear.draft'),
+            book.pins.length && t('clear.pins'),
         ].filter(Boolean);
-        const consequence = lost.length ? 'Xóa vĩnh viễn ' + lost.join(', ') + '.' : 'Xóa sổ trống.';
-        const reveal = app.hidden.length ? ' Hiện lại ' + app.hidden.length + ' tin IF Diary đã ẩn.' : '';
+        const consequence = lost.length
+            ? t('clear.consequence', { items: lost.join(', ') })
+            : t('clear.empty');
+        const reveal = app.hidden.length ? t('clear.reveal', { n: app.hidden.length }) : '';
         preview(
-            'Xóa sổ của chat này?',
-            app.chatName +
-                '\n\n' +
-                consequence +
-                reveal +
-                '\n\nTin nhắn, tin ẩn thủ công, cài đặt và các chat khác vẫn được giữ. Bạn có thể viết lại từ đầu.',
-            'Xóa sổ và viết lại từ đầu',
+            t('clear.title'),
+            app.chatName + '\n\n' + consequence + reveal + '\n\n' + t('clear.body'),
+            t('clear.yes'),
             () => app.clearBook(book),
             true,
         );
     });
     bind('injection', () =>
         preview(
-            'Nội dung chèn trước Chat History',
-            app.injection || (app.book.enabled ? 'Chưa có bản đã duyệt để chèn.' : 'Chèn sổ đang tắt.'),
+            t('injection.title'),
+            app.injection || (app.book.enabled ? t('injection.empty') : t('injection.off')),
         ),
     );
     bind('prompt', () =>
         preview(
-            'Prompt viết sổ',
+            t('prompt.title'),
             app.prepared?.prompt ||
                 app.templates[app.mode].replace('{{outputLimit}}', String(app.config.output)),
         ),
@@ -494,11 +511,10 @@ export function mount(app) {
 
     function profiles() {
         const list = app.offered || [];
-        $('profile').replaceChildren(new Option('Chọn profile', ''));
+        $('profile').replaceChildren(new Option(t('profiles.choose'), ''));
         for (const p of list) $('profile').add(new Option(p.name, p.id));
         $('profile').value = app.config.profile;
-        if (!list.length)
-            text('capacity', 'Tạo Connection Profile trong mục API Connections của SillyTavern để viết sổ.');
+        if (!list.length) text('capacity', t('profiles.create'));
     }
     function status(message, error = false) {
         for (const id of ['status', 'editorStatus']) {
@@ -525,14 +541,14 @@ export function mount(app) {
             b = app.book,
             p = app.prepared;
         const profile = app.offered.find((s) => s.id === c.profile);
-        text('profileName', profile?.name || 'Chọn API Profile');
-        $('changeProfile').title = profile?.name || 'Chọn API Profile';
+        text('profileName', profile?.name || t('profiles.chooseApi'));
+        $('changeProfile').title = profile?.name || t('profiles.chooseApi');
         if (app.offered.length)
             text(
                 'capacity',
                 p?.capacity
-                    ? 'Cửa sổ profile · ' + fmt(p.capacity) + ' token'
-                    : 'Đơn vị token · Số đếm là ước tính theo model.',
+                    ? t('capacity.window', { n: fmt(p.capacity) })
+                    : t('capacity.estimate'),
             );
         if (!b) return;
         let sel = { indices: [], spans: [], overlap: 0 };
@@ -547,9 +563,12 @@ export function mount(app) {
         show('changeProfile', !!profile || !!app.draft);
         show('select', choosing && !!profile);
         show('go', !!profile && !app.draft && !app.request && app.confirmed);
-        text('select', n ? 'Chọn ' + fmt(n) + ' tin' : 'Chọn khoảng tin');
+        text('select', n ? t('meter.select', { n: fmt(n) }) : t('meter.selectRange'));
         $('select').disabled = app.busy || !n || !profile;
-        text('count', (app.confirmed ? 'Đã chọn ' : '') + fmt(n) + ' tin');
+        text(
+            'count',
+            app.confirmed ? t('meter.countSelected', { n: fmt(n) }) : t('meter.count', { n: fmt(n) }),
+        );
         text('portion', p ? '≈ ' + fmt(p.portion) + ' token' : '');
         text(
             'tokens',
@@ -559,11 +578,9 @@ export function mount(app) {
         text('hide', app.auto && b.enabled && hidden.length ? spanText(hidden) : '');
         const notes = [];
         if (sel.overlap)
-            notes.push('Bỏ qua ' + sel.overlap + ' tin đã ghi. Đọc ' + describe(sel.spans) + '.');
+            notes.push(t('meter.overlap', { n: sel.overlap, ranges: describe(sel.spans) }));
         if (n > hidden.length)
-            notes.push(
-                'Prompt viết sổ vẫn gồm ' + (n - hidden.length) + ' tin đang ẩn trong khoảng đã chọn.',
-            );
+            notes.push(t('meter.hiddenNote', { n: n - hidden.length }));
         show('overlap', notes.length > 0);
         text('overlap', notes.join(' '));
         const old = new Set(covered(b.active)),
@@ -582,19 +599,18 @@ export function mount(app) {
         }
         let err = app.problem;
         const complete = !n && app.inputs[0] === '' && b.active && old.size === app.chat.length;
-        if (complete) err = 'Đã ghi hết tin hiện có.';
-        if (!profile && !complete && app.draft) err = 'Chọn API Profile trong Cài đặt để viết lại.';
+        if (complete) err = t('meter.complete');
+        if (!profile && !complete && app.draft) err = t('meter.chooseProfile');
         if (b.active && app.mode !== b.active.mode)
-            err =
-                'Sổ đang dùng chế độ ' +
-                (b.active.mode === 'gm' ? 'Game Master' : 'Character') +
-                '. Hãy quay về chế độ này hoặc mở chat mới.';
+            err = t('meter.modeMismatch', {
+                mode: b.active.mode === 'gm' ? 'Game Master' : 'Character',
+            });
         show('error', !!err && !app.draft?.editing);
         text('error', err);
         $('error').classList.toggle('ok', !!complete && app.mode === b.active.mode);
         $('go').disabled = app.busy || !app.confirmed || !p || !!err;
         $('again').disabled = app.request ? false : app.busy || !profile || !!err;
-        $('again').lastChild.textContent = app.request ? 'Dừng viết' : 'Viết lại';
+        text('againText', app.request ? t('write.stop') : t('editor.rewrite'));
     }
     function checkEditor() {
         const d = app.draft;
@@ -603,7 +619,8 @@ export function mount(app) {
             changed = '';
         try {
             const result = prepareText(d.text, d.mode, app.book.active);
-            if (result.changes.length) changed = 'NPC cập nhật · ' + result.changes.join(' · ');
+            if (result.changes.length)
+                changed = t('editor.changed', { changes: result.changes.join(' · ') });
         } catch (e) {
             err = e.message;
         }
@@ -611,10 +628,10 @@ export function mount(app) {
         text('validation', err);
         text(
             'size',
-            fmt(d.text.length) +
-                ' ký tự · Giới hạn ' +
-                fmt(d.editing ? app.config.output : d.limit) +
-                ' token',
+            t('editor.size', {
+                chars: fmt(d.text.length),
+                limit: fmt(d.editing ? app.config.output : d.limit),
+            }),
         );
         $('apply').disabled = app.busy || !!err;
     }
@@ -631,7 +648,7 @@ export function mount(app) {
         const box = $('comparison');
         box.replaceChildren();
         if (!a && !r) {
-            box.textContent = 'Không có thay đổi.';
+            box.textContent = t('compare.none');
             return;
         }
         for (const { op, line } of lines)
@@ -644,9 +661,9 @@ export function mount(app) {
         choices = new Map([['empty', { text: '' }], ...versions.map((v) => [v.id, v])]);
         if (app.draft) choices.set('draft', app.draft);
         for (const id of ['left', 'right']) {
-            $(id).replaceChildren(new Option('Sổ trống', 'empty'));
+            $(id).replaceChildren(new Option(t('compare.emptyBook'), 'empty'));
             for (const v of versions) $(id).add(new Option(label(v), v.id));
-            if (app.draft) $(id).add(new Option('Bản nháp', 'draft'));
+            if (app.draft) $(id).add(new Option(t('compare.draft'), 'draft'));
         }
         $('left').value = (app.draft ? active?.id : active?.parent) || 'empty';
         $('right').value = app.draft ? 'draft' : active?.id || 'empty';
@@ -654,26 +671,30 @@ export function mount(app) {
         compare();
         const list = $('versions');
         list.replaceChildren();
-        text('numVersions', versions.length ? versions.length + ' bản' : 'Chưa có');
+        text('numVersions', versions.length ? t('versions.count', { n: versions.length }) : t('versions.none'));
         if (!versions.length) {
             const message = element('div', undefined, 'note');
             message.innerHTML =
                 pencil +
-                '<div class="caps">Chưa có phiên bản</div><p>Các bản đã duyệt sẽ xuất hiện ở đây.</p>' +
+                '<div class="caps">' +
+                t('versions.emptyTitle') +
+                '</div><p>' +
+                t('versions.emptyBody') +
+                '</p>' +
                 underline(8);
             list.append(message);
             return;
         }
-        list.append(element('p', 'Mở một bản để đọc, so sánh hoặc khôi phục.', 'sub'));
+        list.append(element('p', t('versions.hint'), 'sub'));
         const shelf = element('div', undefined, 'shelf');
         for (const v of versions) {
             const current = v === active;
             const tile = button('', () => readVersion(v), 'version');
-            tile.setAttribute('aria-label', (current ? 'Đang dùng · ' : 'Xem · ') + label(v));
+            tile.setAttribute('aria-label', (current ? t('versions.inUse') : t('versions.view')) + label(v));
             tile.innerHTML = plate(v.number, v.mode, !current) + (current ? ribbon : '');
             tile.append(
                 element('strong', label(v)),
-                element('span', new Date(v.at).toLocaleDateString('vi-VN'), 'caps'),
+                element('span', new Date(v.at).toLocaleDateString(getLocale()), 'caps'),
             );
             shelf.append(tile);
         }
@@ -683,29 +704,29 @@ export function mount(app) {
         const current = v.id === app.book.active?.id;
         preview(label(v), v.text);
         const stamp =
-            (current ? 'Đang dùng' : 'Đã lưu · Chỉ đọc') + ' · ' + new Date(v.at).toLocaleString('vi-VN');
+            (current ? t('versions.inUseStamp') : t('versions.savedStamp')) +
+            ' · ' +
+            new Date(v.at).toLocaleString(getLocale());
         inspect.querySelector('pre').before(element('div', stamp, 'sub'));
         if (current) return;
         const actions = element('div', undefined, 'actions');
-        const roll = button('Khôi phục', () => {
+        const roll = button(t('versions.restore'), () => {
             const restored = restore(app.book, v.id, app.chat);
             const indices = toReveal(restored, app.chat);
             preview(
-                'Khôi phục thành bản mới?',
-                'Dùng lại ' +
-                    label(v) +
-                    '.\nHiện lại ' +
-                    indices.length +
-                    ' tin' +
-                    (indices.length ? ' · ' + spanText(indices) : '') +
-                    '.\nCác bản lưu vẫn được giữ nguyên.',
-                'Khôi phục',
+                t('versions.restoreTitle'),
+                t('versions.restoreBody', {
+                    label: label(v),
+                    n: indices.length,
+                    range: indices.length ? ' · ' + spanText(indices) : '',
+                }),
+                t('versions.restore'),
                 () => app.rollback(v.id),
             );
         });
         roll.disabled = app.busy || !!app.draft || !valid(v, app.chat);
         actions.append(
-            button('So sánh', () => {
+            button(t('versions.compare'), () => {
                 inspect.close();
                 $('diff').open = true;
                 $('left').value = v.id;
@@ -724,7 +745,7 @@ export function mount(app) {
         if (a?.mode !== 'gm') return;
         const gm = readGM(a.text),
             shown = scene(gm, app.chat, app.book.pins);
-        text('numPeople', shown.length + ' / ' + gm.npcs.size + ' hồ sơ');
+        text('numPeople', t('people.count', { shown: shown.length, total: gm.npcs.size }));
         for (const n of gm.npcs.values()) {
             const row = element('div', undefined, 'row'),
                 label = element('label', undefined, 'checkbox');
@@ -736,7 +757,9 @@ export function mount(app) {
             label.append(cb, document.createTextNode(n.name + ' · ' + n.id));
             row.append(
                 label,
-                button(shown.includes(n) ? 'Đang chèn' : 'Xem', () => preview(n.name, n.block)),
+                button(shown.includes(n) ? t('people.injecting') : t('people.view'), () =>
+                    preview(n.name, n.block),
+                ),
             );
             $('npc').append(row);
         }
@@ -745,11 +768,13 @@ export function mount(app) {
         const b = app.book,
             c = app.config,
             d = app.draft;
+        applyStatic();
         for (const id of ['input', 'output'])
             if (panel.getRootNode().activeElement !== $(id)) $(id).value = fmt(c[id]);
         $('enabled').checked = !!b?.enabled;
         $('enabled').disabled = !b || app.busy;
         $('appearance').value = c.appearance || 'light';
+        $('language').value = getLanguage();
         theme();
         const name = app.characterName;
         const title = app.chatName.startsWith(name + ' · ')
@@ -760,7 +785,7 @@ export function mount(app) {
         text('chat', title);
         text('journalChat', title);
         $('chat').title = app.chatName;
-        $('hero').title = 'Mở sổ tay · ' + app.chatName;
+        $('hero').title = t('hero.title', { chat: app.chatName });
         show('work', !!b);
         show('empty', $('settings').hidden && !b && !app.failed);
         show('retryOpen', app.failed);
@@ -775,7 +800,7 @@ export function mount(app) {
         $('cover').innerHTML = cover;
         $('detailCover').innerHTML = cover;
         text('bookMode', mode === 'gm' ? 'Game Master' : 'Character');
-        text('live', b.enabled ? 'Đang bật' : 'Đã tắt');
+        text('live', b.enabled ? t('status.on') : t('status.off'));
         $('live').classList.toggle('on', b.enabled);
         for (const id of ['character', 'gm']) {
             $(id).setAttribute('aria-pressed', String(id === app.mode));
@@ -783,9 +808,11 @@ export function mount(app) {
         }
         text(
             'total',
-            fmt(app.chat.length) + ' tin' + (app.chat.length ? ' · 0–' + (app.chat.length - 1) : ''),
+            app.chat.length
+                ? t('render.totalRange', { n: fmt(app.chat.length), last: app.chat.length - 1 })
+                : t('render.total', { n: 0 }),
         );
-        text('writeTitle', app.mode === 'gm' ? 'Biên niên sử' : 'Viết nhật ký');
+        text('writeTitle', app.mode === 'gm' ? t('write.title.gm') : t('write.title.character'));
         for (const [k, id] of ['from', 'to'].entries()) {
             $(id).max = app.chat.length - 1;
             $(id).value = app.inputs[k];
@@ -799,34 +826,38 @@ export function mount(app) {
         if (d && editor.hidden) $('scroll').scrollTop = 0;
         editor.hidden = !d;
         if (d) {
-            text('title', d.editing ? 'Sửa sổ hiện tại' : 'Bản nháp');
-            text('draftRange', 'Tin ' + describe(d.ranges));
-            text('applyText', d.editing ? 'Lưu sửa' : 'Áp dụng');
-            text('remove', d.editing ? 'Hủy sửa' : 'Xóa nháp');
+            text('title', d.editing ? t('editor.editCurrent') : t('editor.title'));
+            text('draftRange', t('editor.range', { ranges: describe(d.ranges) }));
+            text('applyText', d.editing ? t('editor.save') : t('editor.apply'));
+            text('remove', d.editing ? t('editor.cancelEdit') : t('editor.remove'));
             show('again', !d.editing);
             $('remove').disabled = app.busy;
             $('body').readOnly = app.busy;
             if (force || $('body').value !== d.text) $('body').value = d.text;
             checkEditor();
         }
-        text('currentName', a ? label(a) : 'Chưa có');
+        text('currentName', a ? label(a) : t('render.currentNone'));
         text(
             'bookLabel',
-            a ? (a.mode === 'gm' ? 'Game Master' : 'Character') + ' · ' + fmt(a.text.length) + ' ký tự' : '',
+            a
+                ? (a.mode === 'gm' ? 'Game Master' : 'Character') +
+                      ' · ' +
+                      t('render.chars', { n: fmt(a.text.length) })
+                : '',
         );
-        text('currentText', a?.text || 'Chưa có bản đã duyệt.');
+        text('currentText', a?.text || t('render.noApproved'));
         show('blankBook', !a);
         show('currentText', !!a);
         show('reader', !!a);
         show('start', !a);
-        text('start', d ? 'Xem bản nháp' : 'Viết trang đầu');
+        text('start', d ? t('render.viewDraft') : t('journal.start'));
         show('edit', !!a);
         $('edit').disabled = !!d || app.busy;
         const used = covered(a),
             seen = new Set(used);
         const total = app.chat.length;
         const percent = total ? Math.floor((100 * used.length) / total) : 0;
-        text('recorded', 'Đã ghi ' + fmt(used.length) + '/' + fmt(total) + ' tin');
+        text('recorded', t('render.recorded', { n: fmt(used.length), total: fmt(total) }));
         text('percent', percent + '%');
         $('completion').style.width = percent + '%';
         text('seen', fmt(used.length));
@@ -834,15 +865,20 @@ export function mount(app) {
         text('numHidden', fmt(app.hidden.length));
         show('clearBook', !!(a || b.history.length || d || b.pins.length || app.hidden.length));
         $('clearBook').disabled = app.busy;
-        text('progress', used.length + ' / ' + app.chat.length + ' tin');
-        text('written', 'Đã ghi · ' + describe(a?.ranges));
-        text('hidden', 'IF Diary đã ẩn · ' + spanText(app.hidden));
-        text('remain', 'Chưa ghi · ' + spanText(app.chat.flatMap((_, i) => (seen.has(i) ? [] : [i]))));
+        text('progress', t('render.progress', { n: used.length, total: app.chat.length }));
+        text('written', t('render.written', { ranges: describe(a?.ranges) }));
+        text('hidden', t('render.hidden', { ranges: spanText(app.hidden) }));
+        text(
+            'remain',
+            t('render.remain', {
+                ranges: spanText(app.chat.flatMap((_, i) => (seen.has(i) ? [] : [i]))),
+            }),
+        );
         show('reveal', app.hidden.length > 0);
         $('reveal').disabled = app.busy;
         show('retry', b.enabled && !!app.pendingHide.length);
         $('retry').disabled = app.busy;
-        text('retry', 'Thử ẩn lại tin ' + describe(app.pendingHide));
+        text('retry', t('render.retry', { ranges: describe(app.pendingHide) }));
         people();
         history();
         meter();

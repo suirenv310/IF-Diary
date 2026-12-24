@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { folderOf, installation, gitAction } from '../src/updates.js';
+import { folderOf, installation, gitAction, mountUpdates } from '../src/updates.js';
 
 const response = (value) => ({ ok: true, json: async () => value });
 const root = 'https://st.invalid/scripts/extensions/third-party/';
@@ -56,14 +56,117 @@ test('distinguish a ZIP, a current checkout and a pending Git update', async () 
 test('permission issues or malformed responses cannot report a successful update', async () => {
     await assert.rejects(
         gitAction('update', local, {}, async () => ({ ok: false, status: 403 })),
-        /quyền/,
+        /permission/,
     );
     await assert.rejects(
         gitAction('update', local, {}, async () => response({})),
-        /không hợp lệ/,
+        /invalid/,
     );
     await assert.rejects(
         gitAction('version', local, {}, async () => ({ ok: false, status: 500 })),
-        /truy cập/,
+        /reach/,
     );
+});
+
+test('mountUpdates transitions idle -> checking -> available -> updating -> installed and handles failures', async () => {
+    const attrs = {};
+    const span = { textContent: '' };
+    let clickHandler = null;
+    const button = {
+        dataset: {},
+        title: '',
+        setAttribute(k, v) {
+            attrs[k] = v;
+        },
+        querySelector() {
+            return span;
+        },
+        addEventListener(ev, fn) {
+            if (ev === 'click') clickHandler = fn;
+        },
+    };
+    const previews = [];
+    const preview = (title, body, yesLabel, onYes) => previews.push({ title, body, yesLabel, onYes });
+
+    const prevFetch = globalThis.fetch;
+    const prevST = globalThis.SillyTavern;
+    const prevIO = globalThis.IntersectionObserver;
+    try {
+        delete globalThis.IntersectionObserver;
+        globalThis.SillyTavern = { getContext: () => ({ getRequestHeaders: () => ({}) }) };
+        let mode = 'available';
+        globalThis.fetch = async (url) => {
+            if (url === '/api/extensions/discover') {
+                return response([{ type: 'local', name: 'third-party/IF-Diary' }]);
+            }
+            if (url === '/api/extensions/version') {
+                if (mode === 'fail') throw Object.assign(new Error('timeout'), { name: 'TimeoutError' });
+                return response({
+                    currentCommitHash: 'abc',
+                    remoteUrl: 'https://example.invalid/repo.git',
+                    isUpToDate: mode === 'current',
+                });
+            }
+            if (url === '/api/extensions/update') {
+                return response({ isUpToDate: false });
+            }
+            return { ok: false, status: 404 };
+        };
+
+        const handle = mountUpdates(button, preview, 'IF-Diary');
+        assert.equal(button.dataset.state, 'idle');
+        assert.equal(attrs['aria-busy'], 'false');
+
+        // Click -> checks version -> transitions to available and prompts to update
+        clickHandler({ stopPropagation() {} });
+        await new Promise((r) => setTimeout(r, 20));
+        assert.equal(button.dataset.state, 'available');
+        assert.equal(previews.length, 1);
+        assert.equal(typeof previews[0].onYes, 'function');
+
+        // Confirm update -> transitions updating -> installed
+        await previews[0].onYes();
+        assert.equal(button.dataset.state, 'installed');
+
+        // refresh() re-applies labels cleanly
+        handle.refresh();
+        assert.equal(button.dataset.state, 'installed');
+
+        // Separate mount with null folder -> manual
+        const manualBtn = {
+            dataset: {},
+            title: '',
+            setAttribute() {},
+            querySelector: () => ({ textContent: '' }),
+            addEventListener(ev, fn) {
+                if (ev === 'click') this._click = fn;
+            },
+        };
+        mountUpdates(manualBtn, preview, null);
+        manualBtn._click({ stopPropagation() {} });
+        await new Promise((r) => setTimeout(r, 20));
+        assert.equal(manualBtn.dataset.state, 'manual');
+
+        // Timeout failure -> failed
+        mode = 'fail';
+        const failBtn = {
+            dataset: {},
+            title: '',
+            setAttribute() {},
+            querySelector: () => ({ textContent: '' }),
+            addEventListener(ev, fn) {
+                if (ev === 'click') this._click = fn;
+            },
+        };
+        mountUpdates(failBtn, preview, 'IF-Diary');
+        failBtn._click({ stopPropagation() {} });
+        await new Promise((r) => setTimeout(r, 20));
+        assert.equal(failBtn.dataset.state, 'failed');
+    } finally {
+        globalThis.fetch = prevFetch;
+        if (prevST === undefined) delete globalThis.SillyTavern;
+        else globalThis.SillyTavern = prevST;
+        if (prevIO === undefined) delete globalThis.IntersectionObserver;
+        else globalThis.IntersectionObserver = prevIO;
+    }
 });

@@ -230,10 +230,10 @@ Memory: Waiting for a package.
         await click('nav-archive');
         assert.equal(await q('versions').locator('.plate').count(), 2);
         await q('versions').locator('button').last().click();
-        await root.locator('.inspect').getByText('So sánh', { exact: true }).click();
+        await root.locator('.inspect').getByText('Compare', { exact: true }).click();
         await q('comparison').filter({ hasText: 'Abby' }).waitFor();
         await q('versions').locator('button').last().click();
-        await root.locator('.inspect').getByText('Khôi phục', { exact: true }).click();
+        await root.locator('.inspect').getByText('Restore', { exact: true }).click();
         await root.locator('.inspect .primary').click();
         await wait(() => SillyTavern.getContext().chatMetadata.ifDiary?.active?.number === 3);
         await wait(
@@ -246,12 +246,12 @@ Memory: Waiting for a package.
         assert(!restored.content.includes('Abby'));
         await click('nav-journal');
         await click('clearBook');
-        assert.match(await root.locator('.inspect pre').innerText(), /3 phiên bản/);
+        assert.match(await root.locator('.inspect pre').innerText(), /3 versions/);
         await page.keyboard.press('Escape');
         assert.equal((await status()).active, 3);
         await click('clearBook');
         await root.locator('.inspect .danger').click();
-        await q('status').filter({ hasText: 'Đã xóa sổ' }).waitFor();
+        await q('status').filter({ hasText: 'Deleted the book' }).waitFor();
         const cleared = await status();
         assert.equal(cleared.active, undefined);
         assert.equal(cleared.archive, 0);
@@ -279,7 +279,7 @@ Memory: Waiting for a package.
             document
                 .querySelector('#ifd-overlay')
                 .shadowRoot.querySelector('#status')
-                .textContent.includes('giới hạn'),
+                .textContent.includes('limit'),
         );
         assert.equal((await status()).hidden, 0);
         stop = 'stop';
