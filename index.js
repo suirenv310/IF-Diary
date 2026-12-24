@@ -24,6 +24,7 @@ import {
     compose,
     context,
     count,
+    customModelId,
     generate,
     guard,
     installInjection,
@@ -285,6 +286,14 @@ export class Diary {
             this.refresh();
         } else if (key !== 'appearance') this.refresh();
     }
+    setModelOverride(value) {
+        const profileId = this.config.profile;
+        if (!this.offered.some((profile) => profile.id === profileId)) return;
+        const overrides = { ...this.config.modelOverrides, [profileId]: value.trim() };
+        if (!overrides[profileId]) delete overrides[profileId];
+        this.configure('modelOverrides', overrides);
+    }
+
     setPromptTemplate(key, value) {
         if (this.busy) throw Error(t('error.promptBusy'));
         const text = validateTemplate(this.defaultTemplates, key, value);
@@ -376,7 +385,10 @@ export class Diary {
             const text = await generate(book, info, config.output, controller.signal);
             if (epoch !== this.epoch || controller.signal.aborted) return;
             checkDraft(this.book, source, this.chat);
-            this.setDraft({ ...source, text, limit: config.output, profile: config.profile, editing: false });
+            this.setDraft({
+                ...source, text, limit: config.output, profile: info.profile.id,
+                modelOverride: info.modelOverride, editing: false,
+            });
             this.notify(t('notify.draftReady'));
             this.view.render(true);
         } catch (e) {
@@ -414,6 +426,7 @@ export class Diary {
             editing: true,
             limit: this.config.output,
             profile: this.config.profile,
+            modelOverride: customModelId(this.config),
         });
         this.view.render(true);
         this.view.editor();
@@ -481,6 +494,7 @@ export class Diary {
                 context(),
                 text,
                 this.offered.find((p) => p.id === (d.profile || this.config.profile)),
+                d.modelOverride,
             );
             guard(b.owner);
             if (size > limit)

@@ -34,19 +34,29 @@ export function profiles(c) {
         return [];
     }
 }
+export function customModelId(config, profileId = config.profile) {
+    const id = config.modelOverrides?.[profileId];
+    return typeof id === 'string' ? id.trim() : '';
+}
+
 export function profileInfo(c, config) {
     const profile = profiles(c).find((p) => p.id === config.profile);
     const api = c.CONNECT_API_MAP?.[profile?.api]?.selected;
     const preset = profile?.preset && c.getPresetManager?.(api)?.getCompletionPresetByName?.(profile.preset);
     const capacity = Number(preset?.openai_max_context || preset?.max_context || 0);
-    return { profile, api, capacity, available: budget(config.input, config.output, capacity) };
+    return {
+        profile, api, capacity,
+        available: budget(config.input, config.output, capacity),
+        modelOverride: profile ? customModelId(config, profile.id) : '',
+    };
 }
 
-export async function count(c, text, profile) {
+export async function count(c, text, profile, modelOverride = '') {
     if (!text) return 0;
     const api = c.CONNECT_API_MAP?.[profile?.api]?.selected;
-    if (api === 'openai' && profile.model) {
-        const model = /claude/i.test(profile.model) ? 'claude' : profile.model;
+    const modelId = modelOverride || profile?.model;
+    if (api === 'openai' && modelId) {
+        const model = /claude/i.test(modelId) ? 'claude' : modelId;
         try {
             const r = await fetch('/api/tokenizers/openai/count?model=' + encodeURIComponent(model), {
                 method: 'POST',
@@ -92,8 +102,8 @@ export async function compose(templates, book, source, config) {
         .join('\n');
     const { prompt, content } = writer(templates, c, book, source, card, world, config.output);
     const [total, portion] = await Promise.all([
-        count(c, prompt, info.profile),
-        count(c, content, info.profile),
+        count(c, prompt, info.profile, info.modelOverride),
+        count(c, content, info.profile, info.modelOverride),
     ]);
     guard(book.owner);
     return { ...info, prompt, total, portion };
@@ -101,7 +111,7 @@ export async function compose(templates, book, source, config) {
 
 export async function generate(book, prepared, output, signal) {
     const c = guard(book.owner);
-    const { profile, api, total, available, prompt } = prepared;
+    const { profile, api, total, available, prompt, modelOverride } = prepared;
     if (!profile || !profiles(c).some((p) => p.id === profile.id))
         throw Error(t('error.profileActive'));
     if (total > available) throw Error(t('error.inputBudget'));
@@ -110,7 +120,7 @@ export async function generate(book, prepared, output, signal) {
         extractData: false,
         includePreset: true,
         signal,
-    });
+    }, modelOverride ? { model: modelOverride } : {});
     guard(book.owner);
     if (signal.aborted) throw Error(t('error.writeCancelled'));
     const stop =

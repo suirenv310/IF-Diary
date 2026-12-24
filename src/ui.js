@@ -1,5 +1,6 @@
 import { describe, ranges, diffLines, covered, valid, restore, toReveal } from './book.js';
 import { prepareText, readGM, scene } from './prompts.js';
+import { customModelId } from './st.js';
 import { mountUpdates } from './updates.js';
 import { avatar, icon, kofi, discord, pencil, plate, quill, ribbon, underline, wave } from './drawings.js';
 import { getLanguage, getLocale, t } from './i18n.js';
@@ -141,10 +142,14 @@ const template = () => `
             <div class="pen-heading"><h3 data-i18n="settings.write">${t('settings.write')}</h3><p class="sub" data-i18n="settings.write.sub">${t('settings.write.sub')}</p>${quill}</div>
             <div class="grid config">
                 <label><span data-i18n="settings.profile">${t('settings.profile')}</span><select id="profile"></select></label>
+                <label><span data-i18n="settings.modelId">${t('settings.modelId')}</span>
+                    <input id="modelId" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="modelHint">
+                </label>
                 <label><span data-i18n="settings.context">${t('settings.context')}</span><input inputmode="numeric" type="text" id="input" autocomplete="off"></label>
                 <label><span data-i18n="settings.size">${t('settings.size')}</span><input inputmode="numeric" type="text" id="output" autocomplete="off"></label>
             </div>
             <div class="sub" id="capacity"></div>
+            <p class="sub" id="modelHint" data-i18n="settings.modelHint">${t('settings.modelHint')}</p>
             <button class="link" id="promptSettings" data-i18n="prompt.edit">${t('prompt.edit')}</button>
         </div>
         <h3 data-i18n="settings.chat">${t('settings.chat')}</h3>
@@ -487,6 +492,11 @@ export function mount(app) {
     for (const mode of ['character', 'gm']) bind(mode, () => app.setMode(mode));
     $('enabled').onchange = () => app.enable($('enabled').checked);
     $('profile').onchange = () => app.configure('profile', $('profile').value);
+    $('modelId').onchange = () => {
+        const id = $('modelId').value.trim();
+        $('modelId').value = id;
+        app.setModelOverride(id);
+    };
     $('auto').onchange = () => app.configure('auto', $('auto').checked);
     for (const id of ['input', 'output']) {
         $(id).oninput = () => {
@@ -541,6 +551,10 @@ export function mount(app) {
             b = app.book,
             p = app.prepared;
         const profile = app.offered.find((s) => s.id === c.profile);
+        const modelId = $('modelId');
+        modelId.disabled = !profile || app.busy;
+        modelId.placeholder = profile?.model || '';
+        if (panel.getRootNode().activeElement !== modelId) modelId.value = customModelId(c);
         text('profileName', profile?.name || t('profiles.chooseApi'));
         $('changeProfile').title = profile?.name || t('profiles.chooseApi');
         if (app.offered.length)

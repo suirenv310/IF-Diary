@@ -1,4 +1,6 @@
 const en = {
+    'settings.modelId': 'Custom model ID',
+    'settings.modelHint': 'Diary only. Leave blank to use the selected profile’s model.',
     'prompt.edit': 'Edit prompts',
     'prompt.character': 'Write character diary',
     'prompt.gm': 'Write GM book',
@@ -292,6 +294,8 @@ const en = {
 };
 
 const vi = {
+    'settings.modelId': 'Model ID tùy chỉnh',
+    'settings.modelHint': 'Chỉ dùng khi viết sổ. Để trống để dùng model của profile đã chọn.',
     'prompt.edit': 'Sửa prompt',
     'prompt.character': 'Viết sổ nhân vật',
     'prompt.gm': 'Viết sổ GM',

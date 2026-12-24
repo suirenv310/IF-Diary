@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { binding, fill, inject, prepareText, readGM, resolveTemplates, scene, splitDiary, validateTemplate, writer } from '../src/prompts.js';
-import { historyIndex, installInjection, relocate, commit } from '../src/st.js';
+import { count, generate, historyIndex, installInjection, profileInfo, relocate, commit } from '../src/st.js';
 import { makeSource, newBook } from '../src/book.js';
 
 const templates = Object.fromEntries(
@@ -11,6 +11,41 @@ const templates = Object.fromEntries(
         readFileSync(new URL('../prompts/' + key + '.txt', import.meta.url), 'utf8').trim(),
     ]),
 );
+test('custom model IDs apply per profile to the request and token count', async (t) => {
+    const profiles = [{ id: 'a', api: 'openai', model: 'a-default' }, { id: 'b', api: 'openai', model: 'b-default' }];
+    const c = {
+        chatId: 'chat',
+        chatMetadata: { integrity: 'owner' },
+        CONNECT_API_MAP: { openai: { selected: 'openai' } },
+        getRequestHeaders: () => ({}),
+        extractMessageFromData: (data) => data.content,
+        ConnectionManagerRequestService: {
+            getSupportedProfiles: () => profiles,
+            sendRequest: t.mock.fn(async () => ({ content: 'draft' })),
+        },
+    };
+    t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({ token_count: 9 }) }));
+    const previous = globalThis.SillyTavern;
+    globalThis.SillyTavern = { getContext: () => c };
+    t.after(() => {
+        if (previous === undefined) delete globalThis.SillyTavern;
+        else globalThis.SillyTavern = previous;
+    });
+    const config = { profile: 'a', input: 1000, output: 100, modelOverrides: { a: ' provider/model ' } };
+    const a = profileInfo(c, config);
+    const b = profileInfo(c, { ...config, profile: 'b' });
+    assert.equal(await count(c, 'example', a.profile, a.modelOverride), 9);
+    assert.match(globalThis.fetch.mock.calls[0].arguments[0], /model=provider%2Fmodel$/);
+    for (const info of [a, b]) {
+        assert.equal(await generate({ owner: 'owner' }, { ...info, total: 9, prompt: 'example' },
+            config.output, new AbortController().signal), 'draft');
+    }
+    const calls = c.ConnectionManagerRequestService.sendRequest.mock.calls;
+    assert.deepEqual(calls.map(({ arguments: args }) => [args[0], args[4]]), [
+        ['a', { model: 'provider/model' }], ['b', {}],
+    ]);
+    assert.equal(profiles[0].model, 'a-default');
+});
 const c = {
     name1: 'Linh',
     name2: 'An',
